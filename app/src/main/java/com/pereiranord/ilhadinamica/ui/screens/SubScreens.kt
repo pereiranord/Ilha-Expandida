@@ -648,6 +648,7 @@ Backdrop (Kyant) — Apache License 2.0
 Jetpack Compose, AndroidX, CameraX — Apache License 2.0
 ZXing — Apache License 2.0
 Kotlin — Apache License 2.0
+Lottie (Airbnb) — Apache License 2.0
 Material Symbols icons — Apache License 2.0"""
 
 // ------------------------------------------------------------------ diagnostics

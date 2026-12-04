@@ -167,6 +167,8 @@ fun LazyListScope.cardsTab() {
         SettingsGroup {
             NavRow(stringResource(R.string.player), stringResource(R.string.player_d), Icons.Rounded.MusicNote, Color(0xFFFF8FB1)) { nav.push(Route.Player) }
             RowDivider()
+            NavRow(stringResource(R.string.anim_title), stringResource(R.string.anim_d), Icons.Rounded.Animation, Color(0xFF6FD3FF)) { nav.push(Route.Animations) }
+            RowDivider()
             NavRow(stringResource(R.string.progress_apps), stringResource(R.string.progress_apps_d), Icons.Rounded.Downloading) { nav.push(Route.Picker(PickerKind.PROGRESS)) }
             RowDivider()
             ChoiceRow(stringResource(R.string.slider_card), Settings.sliderKind, SliderKind.entries, Icons.Rounded.Tune, Color(0xFF6FD3FF), stringResource(R.string.slider_card_d))

@@ -9,6 +9,7 @@ class IlhaApp : Application() {
         super.onCreate()
         com.pereiranord.ilhadinamica.util.Diag.init(this)
         Prefs.init(this)
+        com.pereiranord.ilhadinamica.anim.AnimPack.init(this)
         afterUpdate()
         migrate()
         IslandFeedback.init(this)

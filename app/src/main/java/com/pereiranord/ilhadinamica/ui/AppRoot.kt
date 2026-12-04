@@ -45,6 +45,7 @@ sealed interface Route {
     data object WhatsNew : Route
     data object Gestures : Route
     data object Player : Route
+    data object Animations : Route
     data object Shortcuts : Route
     data object About : Route
     data object Diagnostics : Route
@@ -100,6 +101,7 @@ fun AppRoot() {
                     Route.WhatsNew -> WhatsNewScreen()
                     Route.Gestures -> GesturesScreen()
                     Route.Player -> PlayerScreen()
+                    Route.Animations -> com.pereiranord.ilhadinamica.ui.screens.AnimationsScreen()
                     Route.Shortcuts -> ShortcutsScreen()
                     Route.About -> AboutScreen()
                     Route.Diagnostics -> com.pereiranord.ilhadinamica.ui.screens.DiagnosticsScreen()

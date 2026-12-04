@@ -185,12 +185,14 @@ internal fun CompactLeading(item: Ongoing, look: IslandLook) {
                 Icon(Icons.Rounded.Call, null, Modifier.size(14.dp), tint = Color.White)
             }
         }
-        is TimerOngoing -> Icon(if (item.countDown) Icons.Rounded.HourglassTop else Icons.Rounded.Timer, null, Modifier.size(20.dp), tint = itemAccent(item, look))
+        is TimerOngoing -> com.pereiranord.ilhadinamica.anim.AnimIcon(
+            if (item.countDown) com.pereiranord.ilhadinamica.anim.AnimPack.TIMER else com.pereiranord.ilhadinamica.anim.AnimPack.STOPWATCH,
+            if (item.countDown) Icons.Rounded.HourglassTop else Icons.Rounded.Timer, itemAccent(item, look), 22.dp, iconSize = 20.dp, loop = item.running)
         is ProgressOngoing -> AppIcon(item.appIcon, 22.dp, look)
         is NavigationOngoing -> item.icon?.let { BitmapImage(it, 22.dp, RoundedCornerShape(5.dp)) }
             ?: Icon(Icons.Rounded.Navigation, null, Modifier.size(20.dp), tint = itemAccent(item, look))
-        is ChargingOngoing -> Icon(Icons.Rounded.Bolt, null, Modifier.size(20.dp), tint = Color(0xFF5EE6A8))
-        is FlashlightOngoing -> Icon(Icons.Rounded.FlashlightOn, null, Modifier.size(19.dp), tint = Color(0xFFFFE08A))
+        is ChargingOngoing -> com.pereiranord.ilhadinamica.anim.AnimIcon(com.pereiranord.ilhadinamica.anim.AnimPack.CHARGING, Icons.Rounded.Bolt, Color(0xFF5EE6A8), 22.dp, iconSize = 20.dp, loop = !item.full)
+        is FlashlightOngoing -> com.pereiranord.ilhadinamica.anim.AnimIcon(com.pereiranord.ilhadinamica.anim.AnimPack.FLASHLIGHT, Icons.Rounded.FlashlightOn, Color(0xFFFFE08A), 22.dp, iconSize = 19.dp)
     }
 }
 
@@ -588,7 +590,7 @@ fun EventContent(a: EventAlert, look: IslandLook) {
     CameraSplit(look, Modifier.fillMaxSize().padding(horizontal = 7.dp), left = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(28.dp).clip(CircleShape).background(a.tint.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                Icon(a.icon, null, Modifier.size(17.dp), tint = a.tint)
+                com.pereiranord.ilhadinamica.anim.AnimIcon(a.event?.name, a.icon, a.tint, 20.dp, iconSize = 17.dp)
             }
             Spacer(Modifier.width(8.dp))
             Text(a.text, color = look.onSurface, fontSize = 14.sp * look.textScale, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

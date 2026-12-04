@@ -25,8 +25,8 @@ android {
         applicationId = "com.pereiranord.ilhadinamica"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("ILHA_VERSION_CODE")?.toIntOrNull() ?: 105
-        versionName = System.getenv("ILHA_VERSION_NAME") ?: "0.1.5"
+        versionCode = System.getenv("ILHA_VERSION_CODE")?.toIntOrNull() ?: 106
+        versionName = System.getenv("ILHA_VERSION_NAME") ?: "0.1.6"
         // GitHub repository that hosts the releases the updater looks at, and the tag prefix that
         // marks this app's releases (the repository also holds other projects' releases).
         buildConfigField("String", "UPDATE_REPO", "\"pereiranord/Ilha-Expandida\"")
@@ -110,6 +110,7 @@ dependencies {
     implementation("io.github.kyant0:backdrop:2.0.2")
     // QR code reader: ZXing core is plain Java and works offline (no Google Play services, no telemetry).
     implementation("com.google.zxing:core:3.5.4")
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
     implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
