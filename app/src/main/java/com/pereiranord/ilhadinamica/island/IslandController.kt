@@ -41,6 +41,22 @@ object IslandController {
     private val _expanded = MutableStateFlow(false)
     val expanded: StateFlow<Boolean> = _expanded.asStateFlow()
 
+    /**
+     * Resting size of an ongoing activity: true = short (the camera plus one icon on each side), false =
+     * standard (text on both sides of the camera). Something new opens expanded, then standard, then short.
+     */
+    private val _short = MutableStateFlow(true)
+    val short: StateFlow<Boolean> = _short.asStateFlow()
+    private val toShort = Runnable { if (Settings.restingShort.get()) _short.value = true }
+
+    /** A notification that finished its full view shows small for a moment before it goes. */
+    private val _alertCompact = MutableStateFlow(false)
+    val alertCompact: StateFlow<Boolean> = _alertCompact.asStateFlow()
+
+    /** Activities the user swiped away (up); a tap on the camera brings them back. */
+    private val _dismissed = MutableStateFlow<Set<String>>(emptySet())
+    val dismissed: StateFlow<Set<String>> = _dismissed.asStateFlow()
+
     private val _selected = MutableStateFlow(0)
     val selected: StateFlow<Int> = _selected.asStateFlow()
 
@@ -58,7 +74,22 @@ object IslandController {
     @Volatile var holdAlert = false
         set(v) { field = v; if (!v) scheduleAlertEnd() }
 
-    private val endAlert = Runnable { nextAlert() }
+    private val endAlert = Runnable {
+        val a = _alert.value
+        if (a is NotificationAlert && !_alertCompact.value && Settings.notifShrink.get()) {
+            // expanded -> small, then gone
+            _alertCompact.value = true
+            main.postDelayed(endAlertNow, 2600)
+        } else nextAlert()
+    }
+    private val endAlertNow = Runnable { nextAlert() }
+
+    /** Standard size for a moment, then short. */
+    private fun standardThenShort() {
+        main.removeCallbacks(toShort)
+        _short.value = false
+        main.postDelayed(toShort, 2600)
+    }
 
     fun settingsChanged() = main.post { _settingsVersion.update { it + 1 } }
 
@@ -68,11 +99,12 @@ object IslandController {
         val old = _ongoing.value[item.key]
         _ongoing.update { it + (item.key to item) }
         if (Settings.peekOnStart.get() && peekWorthy(old, item)) peek(item)
+        else if (old == null && !_expanded.value) standardThenShort()
     }
 
     /** True while the island is open only because something just started (it closes by itself). */
     private var peeking = false
-    private val endPeek = Runnable { if (peeking) { peeking = false; _expanded.value = false } }
+    private val endPeek = Runnable { if (peeking) { peeking = false; _expanded.value = false; standardThenShort() } }
 
     /** Music that starts or changes track, a call, a timer, a route, a download or the charger: worth a look. */
     private fun peekWorthy(old: Ongoing?, new: Ongoing): Boolean = when (new) {
@@ -100,6 +132,7 @@ object IslandController {
 
     fun removeOngoing(key: String) = main.post {
         _ongoing.update { it - key }
+        if (key in _dismissed.value) _dismissed.update { it - key }
         if (_ongoing.value.isEmpty()) _expanded.value = false
     }
 
@@ -138,12 +171,13 @@ object IslandController {
         val v = value && visibleOngoing().isNotEmpty()
         main.removeCallbacks(autoCollapse)
         if (v) main.postDelayed(autoCollapse, 12_000)
+        if (_expanded.value && !v) standardThenShort()
         if (_expanded.value != v) com.pereiranord.ilhadinamica.util.Diag.log("ilha ${if (v) "aberta" else "recolhida"}")
         _expanded.value = v
     }
 
     /** An island the user opened closes by itself after 12 s without being touched, like on iOS. */
-    private val autoCollapse = Runnable { if (_expanded.value) { _expanded.value = false; com.pereiranord.ilhadinamica.util.Diag.log("ilha recolhida sozinha") } }
+    private val autoCollapse = Runnable { if (_expanded.value) { _expanded.value = false; standardThenShort(); com.pereiranord.ilhadinamica.util.Diag.log("ilha recolhida sozinha") } }
 
     /** Any touch on the open island (buttons, seek bar...) restarts the auto-close countdown. */
     fun touched() = main.post { if (_expanded.value && !peeking) { main.removeCallbacks(autoCollapse); main.postDelayed(autoCollapse, 12_000) } }
@@ -153,7 +187,9 @@ object IslandController {
         val open = if (peeking) true else !_expanded.value
         peeking = false
         main.removeCallbacks(endPeek)
+        val was = _expanded.value
         _expanded.value = open && visibleOngoing().isNotEmpty()
+        if (was && !_expanded.value) standardThenShort()
         main.removeCallbacks(autoCollapse)
         if (_expanded.value) main.postDelayed(autoCollapse, 12_000)
         com.pereiranord.ilhadinamica.util.Diag.log("toque: ilha ${if (_expanded.value) "aberta" else "recolhida"}")
@@ -174,13 +210,37 @@ object IslandController {
     fun visibleOngoing(map: Map<String, Ongoing> = _ongoing.value): List<Ongoing> {
         val order = Settings.cardOrder()
         val enabled = Settings.cardsEnabled.get()
+        val gone = _dismissed.value
         return map.values
-            .filter { it.type.name in enabled }
+            .filter { it.type.name in enabled && it.key !in gone }
             .sortedBy { order.indexOf(it.type).let { i -> if (i < 0) 99 else i } }
+    }
+
+    /** Swipe up on the island: this activity leaves until the camera is tapped. */
+    fun dismissOngoing(key: String) = main.post {
+        _dismissed.update { it + key }
+        if (visibleOngoing().isEmpty()) _expanded.value = false
+        com.pereiranord.ilhadinamica.util.Diag.log("atividade escondida: $key")
+    }
+
+    /** Tap on the camera after a swipe: everything swiped away comes back (short). */
+    fun restoreDismissed(): Boolean {
+        if (_dismissed.value.isEmpty()) return false
+        main.post { _dismissed.value = emptySet(); standardThenShort() }
+        return true
+    }
+
+    /** Tap on a notification shown small: back to its full view. */
+    fun expandAlert() = main.post {
+        main.removeCallbacks(endAlertNow)
+        _alertCompact.value = false
+        scheduleAlertEnd()
     }
 
     private fun show(a: IslandAlert) {
         main.removeCallbacks(endAlert)
+        main.removeCallbacks(endAlertNow)
+        _alertCompact.value = false
         _alert.value = a
         IslandFeedback.onAlert(a)
         scheduleAlertEnd()
@@ -195,6 +255,8 @@ object IslandController {
 
     private fun nextAlert() {
         main.removeCallbacks(endAlert)
+        main.removeCallbacks(endAlertNow)
+        _alertCompact.value = false
         val next = queue.removeFirstOrNull()
         if (next != null) show(next) else _alert.value = null
     }

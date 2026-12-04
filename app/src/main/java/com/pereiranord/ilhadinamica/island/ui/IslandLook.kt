@@ -34,7 +34,7 @@ data class IslandLook(
     val offsetY: Float = 8f,
     val roundness: Float = 1f,
     val expandedCorner: Float = 30f,
-    val expandedWidth: Float = 360f,
+    val expandedWidth: Float = 400f,
     val compactWidth: Float = 176f,
     val collapsedMode: CollapsedMode = CollapsedMode.CUTOUT,
     val border: Float = 0f,

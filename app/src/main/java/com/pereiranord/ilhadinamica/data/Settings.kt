@@ -60,7 +60,7 @@ object Settings {
     /** 0 = square corners, 1 = fully round (pill). */
     val roundness = FloatPref("island.roundness", 1f)
     val expandedCorner = FloatPref("island.expandedCorner", 30f)
-    val expandedWidth = FloatPref("island.expandedWidth", 360f)
+    val expandedWidth = FloatPref("island.expandedWidth", 400f)
     val compactWidth = FloatPref("island.compactWidth", 176f)
 
     // ---------- island look ----------
@@ -73,6 +73,10 @@ object Settings {
     val effect = enumPref("island.effect", IslandEffect.NONE)
     val entryColorFlash = BoolPref("island.entryFlash", false)
     val peekOnStart = BoolPref("island.peekOnStart", true)
+    /** Ongoing activities rest at the short size (camera + one icon each side) instead of the standard one. */
+    val restingShort = BoolPref("island.restingShort", true)
+    /** A notification shrinks to a small pill for a moment after its full view. */
+    val notifShrink = BoolPref("notif.shrink", true)
     val motion = enumPref("island.motion", MotionPreset.WIGGLY)
     val animSpeed = FloatPref("island.animSpeed", 1f)
     val reduceAnimations = BoolPref("island.reduceAnimations", false)

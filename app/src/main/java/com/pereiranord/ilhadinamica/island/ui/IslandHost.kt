@@ -45,6 +45,8 @@ fun resolveMode(
     look: IslandLook,
     replying: Boolean,
     ownPackage: String,
+    short: Boolean = false,
+    alertCompact: Boolean = false,
 ): IslandMode {
     val hidden = !Settings.enabled.get() ||
         hiddenUntil > System.currentTimeMillis() ||
@@ -54,14 +56,14 @@ fun resolveMode(
         (env.locked && !Settings.showOnLockscreen.get()) ||
         (env.foregroundPkg != null && env.foregroundPkg != ownPackage && env.foregroundPkg in Settings.hiddenInApps.get())
     if (hidden) return IslandMode.Hidden
-    if (alert != null) return IslandMode.Alerting(alert, replying)
+    if (alert != null) return IslandMode.Alerting(alert, replying, compact = alertCompact && !replying)
     val list = IslandController.visibleOngoing(ongoing)
     if (list.isNotEmpty()) {
         val i = selected.coerceIn(0, list.size - 1)
         val primary = list[i]
         if (expanded) return IslandMode.Expanded(primary)
         val secondary = if (list.size > 1) list[(i + 1) % list.size] else null
-        return IslandMode.Compact(primary, secondary)
+        return IslandMode.Compact(primary, secondary, short = short && Settings.restingShort.get())
     }
     return if (look.collapsedMode == CollapsedMode.HIDDEN) IslandMode.Hidden else IslandMode.Idle
 }
@@ -93,10 +95,13 @@ private fun MainIslandBody() {
     val env by IslandController.env.collectAsState()
     val version by IslandController.settingsVersion.collectAsState()
     val replying = IslandRuntime.replying.value
+    val short by IslandController.short.collectAsState()
+    val alertCompact by IslandController.alertCompact.collectAsState()
+    @Suppress("UNUSED_VARIABLE") val dismissed by IslandController.dismissed.collectAsState()
     val look = remember(version) { IslandLook.read(ctx) }
     val economy = IslandController.economyActive(env)
 
-    val mode = resolveMode(ongoing, alert, expanded, selected, hiddenUntil, env, look, replying, ctx.packageName)
+    val mode = resolveMode(ongoing, alert, expanded, selected, hiddenUntil, env, look, replying, ctx.packageName, short, alertCompact)
     val modeName = mode::class.simpleName ?: "?"
     LaunchedEffect(modeName) {
         IslandRuntime.lastMode = modeName
@@ -117,7 +122,8 @@ private fun MainIslandBody() {
     // The blur covers the whole window, so it is used while the island is still and the window is exactly its
     // size; while the island moves, the glass turns denser for a moment instead.
     val canBlur = look.style == IslandStyle.GLASS && look.glassBlur > 0f && !economy &&
-        mode !is IslandMode.Idle && mode !is IslandMode.Hidden && window?.crossWindowBlur == true
+        mode !is IslandMode.Idle && mode !is IslandMode.Hidden && window?.crossWindowBlur == true &&
+        (!IslandRuntime.split || IslandRuntime.touchWindow != null)
     /** 1 = dense glass (no blur behind), 0 = clear glass over the system blur. */
     val density01 = remember { Animatable(1f) }
     val blurred = remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -126,6 +132,12 @@ private fun MainIslandBody() {
     // overshoot included) and once when the animation settles (to the exact island, so touches around it reach
     // the apps below). In between, the island moves inside the window on Compose's own frame clock: smooth,
     // at the screen's full refresh rate, instead of asking the window manager for a new window every frame.
+    val split = IslandRuntime.split
+    val touchWin = IslandRuntime.touchWindow
+    /** The window whose background blurs what is behind the island: the touch window when split. */
+    val blurWin = if (split) touchWin else window
+    val drawFrame = remember { IntArray(2) } // width, height of the drawing window when split
+
     LaunchedEffect(target, look, landscape, window, canBlur) {
         val spec = islandSpring<Float>(look)
         with(density) {
@@ -135,16 +147,37 @@ private fun MainIslandBody() {
             IslandRuntime.mainTopPx.floatValue = target.top.dp.toPx()
             val moving = abs(w.value - target.w) > 0.5f || abs(h.value - target.h) > 0.5f ||
                 abs(top.value - target.top) > 0.5f || abs(c.value - target.corner) > 0.5f
+            val shown = target.w > 0.5f && target.h > 0.5f
+            val tTop = target.top.coerceAtLeast(0f).dp.roundToPx()
+            val tW = target.w.dp.roundToPx()
+            val tH = target.h.coerceAtLeast(1f).dp.roundToPx()
+            if (split) {
+                // the drawing window spans the screen width and grows when something taller comes; it is never
+                // resized for an animation, so the island moves on Compose's clock alone
+                val sw = cfg.screenWidthDp.dp.roundToPx()
+                val need = maxOf(maxOf(top.value + h.value, target.top + target.h) + abs(h.value - target.h) * 0.3f + 32f, 300f).dp.roundToPx()
+                if (drawFrame[0] != sw || need > drawFrame[1]) {
+                    drawFrame[0] = sw
+                    drawFrame[1] = maxOf(need, drawFrame[1].takeIf { drawFrame[0] == sw } ?: 0)
+                    window?.setFrame(dx, 0, sw, drawFrame[1])
+                }
+                window?.setVisible(true)
+            }
             if (moving) {
                 if (blurred.value) {
                     density01.animateTo(1f, tween(80))
-                    window?.setBackground(0, 0f, 0)
+                    blurWin?.setBackground(0, 0f, 0)
                     blurred.value = false
                 }
-                val fw = maxOf(w.value, target.w) + abs(w.value - target.w) * 0.3f + 24f
-                val fb = maxOf(top.value + h.value, target.top + target.h) + abs(h.value - target.h) * 0.3f + 24f
-                window?.setVisible(true)
-                window?.setFrame(dx, 0, fw.dp.roundToPx(), fb.dp.roundToPx(), animating = true)
+                if (split) {
+                    touchWin?.setFrame(dx, tTop, tW, tH)
+                    touchWin?.setVisible(shown)
+                } else {
+                    val fw = maxOf(w.value, target.w) + abs(w.value - target.w) * 0.3f + 24f
+                    val fb = maxOf(top.value + h.value, target.top + target.h) + abs(h.value - target.h) * 0.3f + 24f
+                    window?.setVisible(true)
+                    window?.setFrame(dx, 0, fw.dp.roundToPx(), fb.dp.roundToPx(), animating = true)
+                }
                 coroutineScope {
                     launch { w.animateTo(target.w, spec) }
                     launch { h.animateTo(target.h, spec) }
@@ -152,16 +185,16 @@ private fun MainIslandBody() {
                     launch { top.animateTo(target.top, spec) }
                 }
             }
-            val shown = target.w > 0.5f && target.h > 0.5f
-            // settled: the window is exactly the island (no touch is taken around it, and the blur fits it)
-            window?.setFrame(dx, target.top.coerceAtLeast(0f).dp.roundToPx(), target.w.dp.roundToPx(), target.h.coerceAtLeast(1f).dp.roundToPx())
-            window?.setVisible(shown)
+            // settled: the touch area is exactly the island (touches around it reach the apps below)
+            val frameWin = if (split) touchWin else window
+            frameWin?.setFrame(dx, tTop, tW, tH)
+            frameWin?.setVisible(shown)
             if (canBlur && shown) {
-                window?.setBackground(0, target.corner.dp.toPx(), look.glassBlur.dp.roundToPx())
+                blurWin?.setBackground(0, target.corner.dp.toPx(), look.glassBlur.dp.roundToPx())
                 blurred.value = true
                 density01.animateTo(0f, tween(260))
             } else {
-                if (blurred.value) window?.setBackground(0, 0f, 0)
+                if (blurred.value) blurWin?.setBackground(0, 0f, 0)
                 blurred.value = false
                 density01.snapTo(1f)
             }
@@ -212,9 +245,11 @@ private fun BubbleBody() {
     val hiddenUntil by IslandController.hiddenUntil.collectAsState()
     val env by IslandController.env.collectAsState()
     val version by IslandController.settingsVersion.collectAsState()
+    val short by IslandController.short.collectAsState()
+    @Suppress("UNUSED_VARIABLE") val dismissed by IslandController.dismissed.collectAsState()
     val look = remember(version) { IslandLook.read(ctx) }
     val economy = IslandController.economyActive(env)
-    val mode = resolveMode(ongoing, alert, expanded, selected, hiddenUntil, env, look, false, ctx.packageName)
+    val mode = resolveMode(ongoing, alert, expanded, selected, hiddenUntil, env, look, false, ctx.packageName, short)
     val secondary = (mode as? IslandMode.Compact)?.secondary?.takeIf { look.sideBubbles }
     val size = IslandGeometry.compactHeight(look)
     val shownItem = remember { androidx.compose.runtime.mutableStateOf<Ongoing?>(null) }

@@ -106,6 +106,8 @@ fun IslandPreview(
     cycle: Boolean = true,
     /** Island effects animate on every frame; only the Island tab shows them, to keep the app smooth. */
     effects: Boolean = false,
+    /** Draws the phone's camera on top, as on the real screen. */
+    camera: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val c = LocalIlha.current
@@ -119,9 +121,11 @@ fun IslandPreview(
         listOf(
             IslandMode.Idle,
             IslandMode.Alerting(EventAlert(SystemEvent.CHARGING_ON, charging, Icons.Rounded.Bolt, Color(0xFF5EE6A8), 0.68f, "68%")),
-            IslandMode.Compact(Demo.media(), Demo.timer()),
             IslandMode.Expanded(Demo.media()),
+            IslandMode.Compact(Demo.media(), Demo.timer()),
+            IslandMode.Compact(Demo.media(), null, short = true),
             IslandMode.Alerting(Demo.notification(notifText, notifTitle, "Mensagens")),
+            IslandMode.Alerting(Demo.notification(notifText, notifTitle, "Mensagens"), compact = true),
             IslandMode.Alerting(EventAlert(SystemEvent.HEADPHONES_ON, headphones, Icons.Rounded.Headphones, Color(0xFF7CC4FF))),
             IslandMode.Expanded(Demo.charging()),
         )
@@ -176,6 +180,16 @@ fun IslandPreview(
                 callbacks = IslandCallbacks.None,
             ) }
         }
+        // the phone's camera, where it really is over the island: nothing should be drawn under it
+        if (camera) Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = 12.dp)
+                .size(look.idleW.coerceAtMost(look.idleH).dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Color.Black)
+                .border(1.dp, Color.White.copy(alpha = 0.08f), androidx.compose.foundation.shape.CircleShape)
+        )
     }
 }
 

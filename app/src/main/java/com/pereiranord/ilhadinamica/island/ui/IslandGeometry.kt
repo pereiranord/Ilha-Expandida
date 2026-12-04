@@ -20,18 +20,20 @@ import com.pereiranord.ilhadinamica.island.VolumeAlert
 sealed interface IslandMode {
     data object Hidden : IslandMode
     data object Idle : IslandMode
-    data class Compact(val item: Ongoing, val secondary: Ongoing?) : IslandMode
+    /** [short]: only the camera plus one icon on each side; otherwise standard, with text on both sides. */
+    data class Compact(val item: Ongoing, val secondary: Ongoing?, val short: Boolean = false) : IslandMode
     data class Expanded(val item: Ongoing) : IslandMode
-    data class Alerting(val alert: IslandAlert, val replying: Boolean = false) : IslandMode
+    /** [compact]: a notification after its full view, shown small for a moment before it goes. */
+    data class Alerting(val alert: IslandAlert, val replying: Boolean = false, val compact: Boolean = false) : IslandMode
 
     /** Changes of this key swap the content with a transition; same key = the content just updates. */
     val contentKey: String
         get() = when (this) {
             Hidden -> "hidden"
             Idle -> "idle"
-            is Compact -> "c-${item.key}"
+            is Compact -> (if (short) "s-" else "c-") + item.key
             is Expanded -> "e-${item.key}"
-            is Alerting -> "a-${alert.id}"
+            is Alerting -> (if (compact) "ac-" else "a-") + alert.id
         }
 }
 
@@ -39,6 +41,15 @@ data class Geo(val w: Float, val h: Float, val corner: Float, val top: Float)
 
 object IslandGeometry {
     fun compactHeight(look: IslandLook) = maxOf(look.idleH + 6f, 36f)
+
+    /** Height of the band at the top of tall views where the camera sits (only side labels go there). */
+    fun cameraBand(look: IslandLook) = (compactHeight(look) + look.idleH) / 2f + 4f
+
+    /** Width of one side cell of the short island (an icon, a ring, a few digits). */
+    fun sideCell(look: IslandLook) = compactHeight(look) + 2f
+
+    /** The short island: the camera in the middle, one cell on each side, nothing over the camera. */
+    fun shortWidth(look: IslandLook) = look.idleW + 8f + 2 * sideCell(look)
 
     fun idleSize(look: IslandLook): Pair<Float, Float> = when (look.collapsedMode) {
         CollapsedMode.CUTOUT -> {
@@ -51,7 +62,7 @@ object IslandGeometry {
 
     /** Target size of the island in dp for [mode], on a screen [screenW] dp wide. */
     fun target(mode: IslandMode, look: IslandLook, screenW: Float): Geo {
-        val maxW = (screenW - 16f).coerceAtLeast(200f)
+        val maxW = (screenW - 12f).coerceAtLeast(200f)
         val expW = minOf(look.expandedWidth, maxW)
         val compactH = compactHeight(look)
         val corner = look.expandedCorner
@@ -61,16 +72,22 @@ object IslandGeometry {
                 val (iw, ih) = idleSize(look)
                 Triple(iw, ih, look.roundness * minOf(iw, ih) / 2f)
             }
-            is IslandMode.Compact -> Triple(minOf(look.compactWidth.coerceAtLeast(look.idleW + 120f), maxW), compactH, compactH / 2f)
-            is IslandMode.Expanded -> Triple(expW, expandedHeight(mode.item, look), corner)
-            is IslandMode.Alerting -> when (val a = mode.alert) {
+            is IslandMode.Compact ->
+                if (mode.short) Triple(shortWidth(look), compactH, compactH / 2f)
+                else Triple(minOf(look.compactWidth.coerceAtLeast(look.idleW + 120f), maxW), compactH, compactH / 2f)
+            is IslandMode.Expanded -> Triple(expW, expandedHeight(mode.item, look) + cameraBand(look) - 22f, corner)
+            is IslandMode.Alerting -> if (mode.compact) {
+                Triple(minOf(look.compactWidth.coerceAtLeast(look.idleW + 140f), maxW), compactH, compactH / 2f)
+            } else when (val a = mode.alert) {
                 is EventAlert -> {
-                    val textW = a.text.length * 7.4f * look.textScale + (a.trailing?.length ?: 0) * 7.6f + if (a.level != null) 26f else 0f
-                    val w = (look.idleW + 96f + textW).coerceIn(look.idleW + 150f, minOf(340f, maxW))
+                    // both sides as wide as the wider one, so the camera gap stays centred on the camera
+                    val leftW = 46f + a.text.length * 8.7f * look.textScale
+                    val rightW = (a.trailing?.length ?: 0) * 9f * look.textScale + (if (a.level != null) 28f else 0f) + 8f
+                    val w = (look.idleW + 26f + 2 * maxOf(leftW, rightW)).coerceIn(look.idleW + 120f, maxW)
                     val hh = compactH + 4f
                     Triple(w, hh, hh / 2f)
                 }
-                is NotificationAlert -> Triple(expW, notificationHeight(a, look, expW, mode.replying), corner)
+                is NotificationAlert -> Triple(expW, notificationHeight(a, look, expW, mode.replying) + cameraBand(look) - 34f, corner)
                 is VolumeAlert, is SliderAlert -> Triple(minOf(300f, maxW), 64f, 32f)
                 is ShortcutsAlert -> Triple(expW, 112f, corner)
             }

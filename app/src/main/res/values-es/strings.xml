@@ -499,6 +499,10 @@
     <string name="pl_lyrics_ask_title">¿Buscar letras en internet?</string>
     <string name="pl_lyrics_ask">Para mostrar letras sincronizadas, Ilha Dinâmica pregunta a LRCLIB (lrclib.net, una base de letras libre y gratuita) por la canción que suena.\n\nSolo se envían el nombre de la canción, el artista, el álbum y la duración: nada sobre ti ni tu teléfono, sin cuenta. Las letras encontradas se guardan en el teléfono y no se vuelven a pedir.\n\nPuedes desactivarlo cuando quieras.</string>
     <string name="pl_lyrics_ask_ok">Permitir</string>
+    <string name="set_resting_short">Encoger al tamaño corto</string>
+    <string name="set_resting_short_d">Música, carga y otras actividades quedan como la cámara y un icono a cada lado. Desliza hacia arriba para ocultarlas, toca la cámara para que vuelvan</string>
+    <string name="notif_shrink">Encoger notificaciones</string>
+    <string name="notif_shrink_d">Tras verse completa, la notificación queda pequeña un momento antes de irse</string>
     <plurals name="days">
         <item quantity="one">%d día</item>
         <item quantity="many">%d días</item>

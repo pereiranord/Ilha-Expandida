@@ -1,5 +1,8 @@
 package com.pereiranord.ilhadinamica
 
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -69,5 +72,25 @@ class ScreenshotTest {
     @Test @Config(qualifiers = "+pt") fun events() = shoot("07-eventos", start = Route.Main, clickTab = "Eventos")
     @Test @Config(qualifiers = "+pt") fun settings() = shoot("08-ajustes", start = Route.Main, clickTab = "Ajustes")
     @Test @Config(qualifiers = "+pt-night") fun light() { Settings.appTheme.set(com.pereiranord.ilhadinamica.data.AppTheme.LIGHT); shoot("09-tema-claro", start = Route.Main) }
+    @Test @Config(qualifiers = "+pt") fun modes() {
+        rule.setContent {
+            IlhaTheme {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(8.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    val ev = com.pereiranord.ilhadinamica.island.EventAlert(com.pereiranord.ilhadinamica.data.SystemEvent.CHARGING_ON, "Carregando", androidx.compose.material.icons.Icons.Rounded.Bolt, androidx.compose.ui.graphics.Color(0xFF5EE6A8), 0.68f, "68%")
+                    val n = com.pereiranord.ilhadinamica.ui.components.Demo.notification("Chego às 7, pode ser?", "Ana", "Mensagens")
+                    listOf(
+                        com.pereiranord.ilhadinamica.island.ui.IslandMode.Alerting(ev) to 70,
+                        com.pereiranord.ilhadinamica.island.ui.IslandMode.Compact(com.pereiranord.ilhadinamica.ui.components.Demo.media(), null, short = true) to 70,
+                        com.pereiranord.ilhadinamica.island.ui.IslandMode.Compact(com.pereiranord.ilhadinamica.ui.components.Demo.media(), null) to 70,
+                        com.pereiranord.ilhadinamica.island.ui.IslandMode.Alerting(n, compact = true) to 70,
+                        com.pereiranord.ilhadinamica.island.ui.IslandMode.Alerting(n) to 200,
+                        com.pereiranord.ilhadinamica.island.ui.IslandMode.Expanded(com.pereiranord.ilhadinamica.ui.components.Demo.media()) to 280,
+                    ).forEach { (m, hh) -> com.pereiranord.ilhadinamica.ui.components.IslandPreview(height = hh, fixed = m, cycle = false) }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(3000)
+        rule.onRoot().captureRoboImage("$out/11-modos.png")
+    }
     @Test @Config(qualifiers = "+pt") fun player() { Settings.lyricsOnline.set(true); shoot("10-player-letras", start = Route.Player) }
 }

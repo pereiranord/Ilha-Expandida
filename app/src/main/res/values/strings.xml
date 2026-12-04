@@ -500,6 +500,10 @@
     <string name="pl_lyrics_ask_title">Look up lyrics on the internet?</string>
     <string name="pl_lyrics_ask">To show synced lyrics, Ilha Dinâmica asks LRCLIB (lrclib.net, a free and open lyrics database) for the song playing.\n\nOnly the song name, artist, album and length are sent: nothing about you or your phone, no account. Lyrics found are kept on the phone and not asked for again.\n\nYou can turn this off at any time.</string>
     <string name="pl_lyrics_ask_ok">Allow</string>
+    <string name="set_resting_short">Shrink to the short size</string>
+    <string name="set_resting_short_d">Music, charging and other activities rest as the camera plus one icon on each side. Swipe up to hide them, tap the camera to bring them back</string>
+    <string name="notif_shrink">Shrink notifications</string>
+    <string name="notif_shrink_d">After the full view, a notification stays small for a moment before it goes</string>
     <plurals name="days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>

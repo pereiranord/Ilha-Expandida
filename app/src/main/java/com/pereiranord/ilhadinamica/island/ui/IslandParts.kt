@@ -1,5 +1,6 @@
 package com.pereiranord.ilhadinamica.island.ui
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -176,7 +177,7 @@ fun CompactContent(item: Ongoing, secondary: Ongoing?, look: IslandLook) {
 }
 
 @Composable
-private fun CompactLeading(item: Ongoing, look: IslandLook) {
+internal fun CompactLeading(item: Ongoing, look: IslandLook) {
     when (item) {
         is MediaOngoing -> Cover(item.art, 24.dp, RoundedCornerShape(7.dp), rotating = look.coverRotating && item.playing, accent = itemAccent(item, look))
         is CallOngoing -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -194,7 +195,7 @@ private fun CompactLeading(item: Ongoing, look: IslandLook) {
 }
 
 @Composable
-private fun CompactTrailing(item: Ongoing, look: IslandLook) {
+internal fun CompactTrailing(item: Ongoing, look: IslandLook) {
     val small = 13.sp * look.textScale
     when (item) {
         is MediaOngoing -> if (look.equalizer) Equalizer(item.playing, itemAccent(item, look), Modifier.size(22.dp, 16.dp))
@@ -254,16 +255,14 @@ private fun MediaCard(m: MediaOngoing, look: IslandLook, cb: IslandCallbacks) {
     val accent2 = (if (look.coverColors) m.accent2 else null) ?: look.accent2
     Box(Modifier.fillMaxSize()) {
         PlayerBackdrop(look.playerBackground, m, accent, accent2, m.playing)
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Cover(m.art, 58.dp, RoundedCornerShape(14.dp), rotating = look.coverRotating && m.playing, accent = accent)
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text(m.title, color = look.onSurface, fontSize = 16.sp * look.textScale, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(m.artist, color = look.onSurfaceDim, fontSize = 13.5.sp * look.textScale, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (look.showAppIcon) Text(m.appLabel, color = accent.copy(alpha = 0.9f), fontSize = 11.sp, maxLines = 1)
                 }
-                if (look.equalizer) Equalizer(m.playing, accent, Modifier.size(26.dp, 20.dp))
             }
             val lyrics = m.lyrics
             if (lyrics != null) {
@@ -585,30 +584,119 @@ private fun FlashlightCard(f: FlashlightOngoing, look: IslandLook, cb: IslandCal
 
 @Composable
 fun EventContent(a: EventAlert, look: IslandLook) {
-    Row(Modifier.fillMaxSize().padding(start = 7.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(a.tint.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-            Icon(a.icon, null, Modifier.size(17.dp), tint = a.tint)
+    // icon and words on the left of the camera, the value on the right: nothing is drawn over the camera
+    CameraSplit(look, Modifier.fillMaxSize().padding(horizontal = 7.dp), left = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(a.tint.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                Icon(a.icon, null, Modifier.size(17.dp), tint = a.tint)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(a.text, color = look.onSurface, fontSize = 14.sp * look.textScale, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.width(9.dp))
-        Text(
-            a.text, color = look.onSurface, fontSize = 14.sp * look.textScale, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        if (a.trailing != null) {
-            Text(a.trailing, color = a.tint, fontSize = 14.sp * look.textScale, fontWeight = FontWeight.SemiBold)
+    }, right = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (a.trailing != null) Text(a.trailing, color = a.tint, fontSize = 14.sp * look.textScale, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (a.level != null) {
+                Spacer(Modifier.width(7.dp))
+                ProgressRing(a.level, a.tint, Modifier.size(18.dp))
+            }
         }
-        if (a.level != null) {
-            Spacer(Modifier.width(7.dp))
-            ProgressRing(a.level, a.tint, Modifier.size(18.dp))
-        }
+    })
+}
+
+/**
+ * Lays [left] and [right] out on each side of the camera, with a gap the camera's width (plus a margin)
+ * in the middle. The island is centred on the camera, so the gap sits right over it.
+ */
+@Composable
+fun CameraSplit(look: IslandLook, modifier: Modifier, left: @Composable () -> Unit, right: @Composable () -> Unit) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).clipToBounds(), contentAlignment = Alignment.CenterStart) { left() }
+        Spacer(Modifier.width((look.idleW + 12f).dp))
+        Box(Modifier.weight(1f).clipToBounds(), contentAlignment = Alignment.CenterEnd) { right() }
     }
+}
+
+/** Top band of a tall card: the camera sits in it, so it only holds a label on the left and a status on the right. */
+@Composable
+fun CameraBand(look: IslandLook, left: @Composable () -> Unit, right: @Composable () -> Unit) {
+    CameraSplit(look, Modifier.fillMaxWidth().height(IslandGeometry.cameraBand(look).dp).padding(horizontal = 16.dp), left, right)
+}
+
+/** What a tall view shows next to the camera. */
+@Composable
+fun BandFor(mode: IslandMode, look: IslandLook) {
+    val small = 12.sp * look.textScale
+    when (mode) {
+        is IslandMode.Expanded -> CameraBand(look, left = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(iconFor(mode.item), null, Modifier.size(15.dp), tint = itemAccent(mode.item, look))
+                Spacer(Modifier.width(5.dp))
+                Text(bandLabel(mode.item), color = itemAccent(mode.item, look), fontSize = small, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }, right = { CompactTrailing(mode.item, look) })
+        is IslandMode.Alerting -> when (val a = mode.alert) {
+            is NotificationAlert -> CameraBand(look, left = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (a.appIcon != null) { BitmapImage(a.appIcon, 15.dp, CircleShape); Spacer(Modifier.width(5.dp)) }
+                    Text(a.appLabel, color = a.color.copy(alpha = 0.95f), fontSize = small, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }, right = { Text(stringResource(R.string.now), color = look.onSurfaceDim, fontSize = small) })
+            else -> Spacer(Modifier.height(IslandGeometry.cameraBand(look).dp))
+        }
+        else -> Unit
+    }
+}
+
+@Composable
+private fun bandLabel(item: Ongoing): String = when (item) {
+    is MediaOngoing -> item.appLabel
+    is ProgressOngoing -> item.appLabel
+    else -> com.pereiranord.ilhadinamica.ui.label(item.type)
+}
+
+/** The short island: one icon on each side of the camera, nothing more. */
+@Composable
+fun ShortContent(item: Ongoing, look: IslandLook) {
+    val cell = IslandGeometry.sideCell(look).dp
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(cell), contentAlignment = Alignment.Center) { CompactLeading(item, look) }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(cell), contentAlignment = Alignment.Center) { ShortTrailing(item, look) }
+    }
+}
+
+@Composable
+private fun ShortTrailing(item: Ongoing, look: IslandLook) {
+    val small = 11.5.sp * look.textScale
+    when (item) {
+        is MediaOngoing -> Equalizer(item.playing, itemAccent(item, look), Modifier.size(18.dp, 14.dp))
+        is CallOngoing -> if (item.ringing) Icon(Icons.Rounded.Call, null, Modifier.size(16.dp), tint = Color(0xFF34C759))
+        else CallTimer(item.startedAt, Color(0xFF34C759), small)
+        is TimerOngoing -> TimerText(item, itemAccent(item, look), small)
+        is ProgressOngoing -> ProgressRing(item.progress, look.accent, Modifier.size(18.dp))
+        is NavigationOngoing -> Icon(Icons.Rounded.Navigation, null, Modifier.size(16.dp), tint = itemAccent(item, look))
+        is ChargingOngoing -> ProgressRing(item.level / 100f, Color(0xFF5EE6A8), Modifier.size(18.dp))
+        is FlashlightOngoing -> Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFFFE08A)))
+    }
+}
+
+/** A notification after its full view: the app (or sender) on the left of the camera, the title on the right. */
+@Composable
+fun CompactNotificationContent(n: NotificationAlert, look: IslandLook) {
+    CameraSplit(look, Modifier.fillMaxSize().padding(horizontal = 7.dp), left = {
+        val big = n.largeIcon
+        if (big != null) BitmapImage(big, 24.dp, CircleShape) else AppIcon(n.appIcon, 24.dp, look)
+    }, right = {
+        Text(n.title, color = look.onSurface, fontSize = 13.sp * look.textScale, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    })
 }
 
 @Composable
 fun NotificationContent(n: NotificationAlert, look: IslandLook, replying: Boolean, cb: IslandCallbacks) {
     val ts = look.textScale
     val expressive = look.cardDesign == CardDesign.EXPRESSIVE
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp)) {
         Row(
             Modifier.fillMaxWidth().weight(1f).clickable(remember { MutableInteractionSource() }, null) { cb.notifOpen(n) },
             verticalAlignment = Alignment.Top,
@@ -625,11 +713,6 @@ fun NotificationContent(n: NotificationAlert, look: IslandLook, replying: Boolea
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (look.showAppIcon) Text(n.appLabel, color = n.color.copy(alpha = 0.95f), fontSize = 11.5.sp * ts, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f, false))
-                    Spacer(Modifier.weight(1f))
-                    Text(stringResource(R.string.now), color = look.onSurfaceDim, fontSize = 11.sp)
-                }
                 Text(n.title, color = look.onSurface, fontSize = 15.5.sp * ts, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (n.text.isNotBlank()) Text(n.text, color = look.onSurfaceDim, fontSize = 13.5.sp * ts, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp * ts)
             }

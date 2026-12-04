@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Reply
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tonality
@@ -184,6 +185,7 @@ fun LazyListScope.cardsTab() {
         var delay by Settings.notifCollapseDelay.state()
         var reply by Settings.quickReply.state()
         var smart by Settings.smartReplies.state()
+        var shrink by Settings.notifShrink.state()
         var sensitive by Settings.hideSensitiveOnLock.state()
         var headsUp by Settings.hideSystemHeadsUp.state()
         val apps by Settings.notifApps.state()
@@ -205,6 +207,8 @@ fun LazyListScope.cardsTab() {
             NavRow(stringResource(R.string.notif_style), stringResource(R.string.notif_style_d), Icons.Rounded.Style, Color(0xFFB79CFF)) { nav.push(Route.NotificationStyle) }
             RowDivider()
             SwitchRow(stringResource(R.string.notif_reply), reply, { reply = it }, stringResource(R.string.notif_reply_d), Icons.Rounded.Reply, Color(0xFF5EE6A8))
+            RowDivider()
+            SwitchRow(stringResource(R.string.notif_shrink), shrink, { shrink = it }, stringResource(R.string.notif_shrink_d), Icons.Rounded.CloseFullscreen, Color(0xFFFFC46B))
             RowDivider()
             SwitchRow(stringResource(R.string.set_smart_replies), smart, { smart = it }, stringResource(R.string.set_smart_replies_d), Icons.Rounded.AutoAwesome, Color(0xFF5EE6A8))
             RowDivider()
@@ -394,6 +398,7 @@ fun LazyListScope.settingsTab() {
         val ctx = LocalContext.current
         var full by Settings.hideFullscreen.state()
         var peek by Settings.peekOnStart.state()
+        var restShort by Settings.restingShort.state()
         var rotate by Settings.rotateWithDevice.state()
         var lock by Settings.showOnLockscreen.state()
         var vib by Settings.vibration.state()
@@ -406,6 +411,8 @@ fun LazyListScope.settingsTab() {
         SectionTitle(stringResource(R.string.set_behavior))
         SettingsGroup {
             SwitchRow(stringResource(R.string.set_peek), peek, { peek = it }, stringResource(R.string.set_peek_d), Icons.Rounded.OpenInFull, Color(0xFF6FD3FF))
+            RowDivider()
+            SwitchRow(stringResource(R.string.set_resting_short), restShort, { restShort = it }, stringResource(R.string.set_resting_short_d), Icons.Rounded.CloseFullscreen, Color(0xFF6FD3FF))
             RowDivider()
             SwitchRow(stringResource(R.string.set_fullscreen), full, { full = it }, stringResource(R.string.set_fullscreen_d), Icons.Rounded.Fullscreen)
             RowDivider()

@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -177,18 +179,27 @@ fun IslandView(
             label = "island",
         ) { m ->
             val t = if (m.contentKey == mode.contentKey) target else IslandGeometry.target(m, look, 400f)
-            Box(Modifier.requiredSize(t.w.dp, t.h.dp), contentAlignment = Alignment.Center) {
-                when (m) {
-                    IslandMode.Hidden -> Unit
-                    IslandMode.Idle -> IdleContent(look, env)
-                    is IslandMode.Compact -> if (bubble) BubbleContent(m.item, look) else CompactContent(m.item, m.secondary, look)
-                    is IslandMode.Expanded -> ExpandedContent(m.item, look, callbacks)
-                    is IslandMode.Alerting -> when (val a = m.alert) {
-                        is EventAlert -> EventContent(a, look)
-                        is NotificationAlert -> NotificationContent(a, look, m.replying, callbacks)
-                        is VolumeAlert -> SliderContent(SliderKind.VOLUME, a.level.toFloat() / a.max.coerceAtLeast(1), look, callbacks)
-                        is SliderAlert -> SliderContent(a.kind, null, look, callbacks)
-                        is ShortcutsAlert -> ShortcutsContent(look, callbacks)
+            // tall views keep a band at the top for the camera: only side labels there, the content below it
+            val banded = !bubble && (m is IslandMode.Expanded || (m is IslandMode.Alerting && !m.compact && m.alert is NotificationAlert))
+            Column(Modifier.requiredSize(t.w.dp, t.h.dp)) {
+                if (banded) BandFor(m, look)
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    when (m) {
+                        IslandMode.Hidden -> Unit
+                        IslandMode.Idle -> IdleContent(look, env)
+                        is IslandMode.Compact -> when {
+                            bubble -> BubbleContent(m.item, look)
+                            m.short -> ShortContent(m.item, look)
+                            else -> CompactContent(m.item, m.secondary, look)
+                        }
+                        is IslandMode.Expanded -> ExpandedContent(m.item, look, callbacks)
+                        is IslandMode.Alerting -> when (val a = m.alert) {
+                            is EventAlert -> EventContent(a, look)
+                            is NotificationAlert -> if (m.compact) CompactNotificationContent(a, look) else NotificationContent(a, look, m.replying, callbacks)
+                            is VolumeAlert -> SliderContent(SliderKind.VOLUME, a.level.toFloat() / a.max.coerceAtLeast(1), look, callbacks)
+                            is SliderAlert -> SliderContent(a.kind, null, look, callbacks)
+                            is ShortcutsAlert -> ShortcutsContent(look, callbacks)
+                        }
                     }
                 }
             }

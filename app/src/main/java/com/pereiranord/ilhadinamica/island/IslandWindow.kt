@@ -22,7 +22,10 @@ import com.pereiranord.ilhadinamica.R
 class IslandWindow(
     context: Context,
     private val windowType: Int,
-    content: @Composable () -> Unit,
+    /** Compose content; null for the invisible touch window, which only passes touches on. */
+    content: (@Composable () -> Unit)?,
+    /** False for the drawing window: touches go through it to the touch window under it. */
+    private val touchable: Boolean = true,
 ) {
     private val dialog = ComponentDialog(context, R.style.Theme_Ilha_Overlay)
     private val window = dialog.window!!
@@ -36,16 +39,33 @@ class IslandWindow(
     /** The screen's fastest mode (90/120 Hz where there is one), asked for only while the island animates. */
     private val fastMode: android.view.Display.Mode?
     var onOutsideTouch: (() -> Unit)? = null
+    /** Touches on this window are handed to that window's content, at the same place on screen. */
+    var forwardTo: IslandWindow? = null
+    val contentView: android.view.View
+    private val here = IntArray(2)
+    private val there = IntArray(2)
 
     /** True when this phone can blur other apps behind a window right now (Android 12+, enabled by the maker). */
     val crossWindowBlur: Boolean
         get() = Build.VERSION.SDK_INT >= 31 && wm.isCrossWindowBlurEnabled
 
     init {
-        val view = ComposeView(dialog.context).apply {
+        val view = if (content != null) ComposeView(dialog.context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent(content)
+        } else android.view.View(dialog.context).apply {
+            setOnTouchListener { v, ev ->
+                val target = forwardTo?.contentView ?: return@setOnTouchListener false
+                v.getLocationOnScreen(here)
+                target.getLocationOnScreen(there)
+                val e = MotionEvent.obtain(ev)
+                e.offsetLocation((here[0] - there[0]).toFloat(), (here[1] - there[1]).toFloat())
+                target.dispatchTouchEvent(e)
+                e.recycle()
+                true
+            }
         }
+        contentView = view
         dialog.setContentView(view)
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
@@ -57,8 +77,10 @@ class IslandWindow(
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         )
+        if (!touchable) window.clearFlags(WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setFormat(PixelFormat.TRANSLUCENT)
         window.setWindowAnimations(0)
@@ -73,7 +95,7 @@ class IslandWindow(
         else if (Build.VERSION.SDK_INT >= 28) a.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         if (Build.VERSION.SDK_INT >= 31) a.isFitInsetsIgnoringVisibility = true
         if (Build.VERSION.SDK_INT >= 30) a.fitInsetsTypes = 0
-        a.title = "IlhaDinamica"
+        a.title = if (content == null) "IlhaDinamica-toque" else "IlhaDinamica"
         fastMode = runCatching {
             @Suppress("DEPRECATION")
             val display = wm.defaultDisplay
@@ -166,7 +188,7 @@ class IslandWindow(
         visible = v
         val a = window.attributes
         a.alpha = if (v) 1f else 0f
-        a.flags = if (v) a.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else a.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        a.flags = if (v && touchable) a.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else a.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         runCatching { window.attributes = a }
     }
 

@@ -52,6 +52,7 @@ object IslandRuntime {
     private var host: Context? = null
     private var main: IslandWindow? = null
     private var bubble: IslandWindow? = null
+    private var touch: IslandWindow? = null
     private var monitor: SystemMonitor? = null
     private var probe: View? = null
     private var scope: CoroutineScope? = null
@@ -83,6 +84,11 @@ object IslandRuntime {
     val viaAccessibility get() = hostType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
 
     val mainWindow get() = main
+    /** The invisible window that takes the island's touches (and blurs behind it); null in overlay mode. */
+    val touchWindow get() = touch
+    /** True when drawing and touching are split between two windows. */
+    @Volatile var split = false
+        private set
     val bubbleWindow get() = bubble
 
     fun start(service: Context, windowType: Int) {
@@ -99,19 +105,28 @@ object IslandRuntime {
         hostType = windowType
         val ctx = Diag.guard("contexto da janela") { windowContext(service, windowType) } ?: service
 
+        val outside: () -> Unit = {
+            // a touch right after tapping the island is the same gesture seen from outside: ignore it
+            if (!replying.value && android.os.SystemClock.uptimeMillis() - lastInsideTouch > 450) {
+                if (IslandController.expanded.value) Diag.log("toque fora: recolhe")
+                IslandController.setExpanded(false)
+            }
+        }
+        // Through accessibility the island is drawn in a window that never changes size (so animations never
+        // wait for the window manager) and an invisible window the size of the island takes the touches.
+        // An ordinary overlay cannot do that: Android 12+ blocks touches that pass through it to other apps.
+        split = windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        touch = if (!split) null else Diag.guard("janela de toque") {
+            IslandWindow(ctx, windowType, null).also { it.onOutsideTouch = outside; it.show() }
+        }
         main = Diag.guard("janela principal") {
-            IslandWindow(ctx, windowType) { MainIslandHost() }.also {
-                it.onOutsideTouch = {
-                    // a touch right after tapping the island is the same gesture seen from outside: ignore it
-                    if (!replying.value && android.os.SystemClock.uptimeMillis() - lastInsideTouch > 450) {
-                        if (IslandController.expanded.value) Diag.log("toque fora: recolhe")
-                        IslandController.setExpanded(false)
-                    }
-                }
+            IslandWindow(ctx, windowType, { MainIslandHost() }, touchable = !split).also {
+                if (!split) it.onOutsideTouch = outside
                 it.show()
             }
         }
-        bubble = Diag.guard("janela da bolha") { IslandWindow(ctx, windowType) { BubbleHost() }.also { it.show() } }
+        touch?.forwardTo = main
+        bubble = Diag.guard("janela da bolha") { IslandWindow(ctx, windowType, { BubbleHost() }).also { it.show() } }
 
         monitor = Diag.guard("monitor do sistema") { SystemMonitor(service).also { it.start() } }
         Diag.guard("detector de tela cheia") { addFullscreenProbe(ctx, windowType) }
@@ -137,6 +152,7 @@ object IslandRuntime {
         scope?.cancel(); scope = null
         monitor?.stop(); monitor = null
         main?.dismiss(); main = null
+        touch?.dismiss(); touch = null
         bubble?.dismiss(); bubble = null
         probe?.let { v -> runCatching { (v.context.getSystemService(WindowManager::class.java)).removeView(v) } }
         probe = null
@@ -227,13 +243,14 @@ object IslandRuntime {
             IslandFeedback.tick()
             when (mode) {
                 is IslandMode.Alerting -> when (val a = mode.alert) {
-                    is NotificationAlert -> notifOpen(a)
+                    is NotificationAlert -> if (mode.compact) IslandController.expandAlert() else notifOpen(a)
                     is EventAlert -> IslandController.dismissAlert()
                     else -> Unit
                 }
                 is IslandMode.Compact -> IslandActions.run(c, Settings.gestureTap.get(), mode.item)
                 is IslandMode.Expanded -> IslandController.setExpanded(false)
-                IslandMode.Idle -> IslandActions.run(c, Settings.gestureIdleTap.get(), null)
+                // after a swipe up, a tap on the camera brings the activities back
+                IslandMode.Idle -> if (!IslandController.restoreDismissed()) IslandActions.run(c, Settings.gestureIdleTap.get(), null)
                 IslandMode.Hidden -> Unit
             }
         }
@@ -259,6 +276,7 @@ object IslandRuntime {
             val c = ctx ?: return
             when {
                 mode is IslandMode.Alerting && dir != Swipe.DOWN -> { replying.value = false; main?.setFocusable(false); IslandController.dismissAlert() }
+                dir == Swipe.UP && mode is IslandMode.Compact -> IslandController.dismissOngoing(mode.item.key)
                 dir == Swipe.UP -> IslandController.setExpanded(false)
                 dir == Swipe.DOWN -> IslandController.setExpanded(true)
                 dir == Swipe.LEFT -> IslandActions.run(c, Settings.gestureSwipeLeft.get(), item(mode))
