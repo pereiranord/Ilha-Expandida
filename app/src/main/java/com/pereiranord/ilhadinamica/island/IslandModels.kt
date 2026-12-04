@@ -102,6 +102,11 @@ data class MediaOngoing(
     val lyrics: com.pereiranord.ilhadinamica.lyrics.LyricsDoc? = null,
     /** The player's own extra buttons (like, shuffle, repeat...), with the player's icons. */
     val customActions: List<MediaCustomAction> = emptyList(),
+    /**
+     * Changes only when a different song starts. Some apps rewrite the title on every lyric line (lyrics in
+     * the status bar): those changes keep the same id, so they do not reopen the island or look up lyrics.
+     */
+    val trackId: Long = 0,
 ) : Ongoing {
     override val type = CardType.MEDIA
     /** The player's "like / favourite / add to library" button, if it has one. */

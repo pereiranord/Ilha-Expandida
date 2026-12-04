@@ -81,6 +81,9 @@ class IslandWindow(
             display.supportedModes
                 .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
                 .maxByOrNull { it.refreshRate }
+                // a 60 Hz-only screen (like the Galaxy A71) has nothing faster: asking would only make the
+                // window manager re-check the display mode at every animation
+                ?.takeIf { it.refreshRate > cur.refreshRate + 1f }
         }.getOrNull()
         window.attributes = a
         // The island window sits over the status bar and the camera: it must not take their insets as padding,

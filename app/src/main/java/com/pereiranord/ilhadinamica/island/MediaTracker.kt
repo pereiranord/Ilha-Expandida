@@ -94,15 +94,33 @@ object MediaTracker {
         val art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val playing = st.state == PlaybackState.STATE_PLAYING || st.state == PlaybackState.STATE_BUFFERING
-        val label = appContext?.let { ctx ->
-            runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(c.packageName, 0)).toString() }.getOrNull()
-        } ?: c.packageName
+        val label = labelCache.getOrPut(c.packageName) {
+            appContext?.let { ctx ->
+                runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(c.packageName, 0)).toString() }.getOrNull()
+            } ?: c.packageName
+        }
 
         val album = md.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty()
         val durationMs = md.getLong(MediaMetadata.METADATA_KEY_DURATION)
-        val lyrics = appContext?.let { ctx ->
-            Lyrics.cached(ctx, title, artist) ?: run {
-                Lyrics.request(ctx, title, artist, album, durationMs) { if (active === c) publish(c) }
+        // Same song or a new one? A new title alone is not enough: some apps put the current lyric line in
+        // the title. A new song changes the player, the length or the album, or starts again from zero.
+        val pos = if (st.state == PlaybackState.STATE_PLAYING && st.lastPositionUpdateTime > 0)
+            st.position + ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+        else st.position
+        val sameSong = c.packageName == trackPkg && durationMs == trackDuration && album == trackAlbum &&
+            (title == trackTitle || pos >= trackPos - 3000)
+        if (!sameSong) {
+            trackId++
+            trackTitle = title
+            trackArtist = artist
+        }
+        trackPkg = c.packageName; trackDuration = durationMs; trackAlbum = album; trackPos = pos
+        val songTitle = trackTitle
+        val songArtist = trackArtist
+        val id = trackId
+        val lyrics = if (!Settings.lyricsOnline.get()) null else appContext?.let { ctx ->
+            Lyrics.cached(ctx, songTitle, songArtist) ?: run {
+                Lyrics.request(ctx, songTitle, songArtist, album, durationMs) { if (active === c) publish(c) }
                 null
             }
         }
@@ -127,6 +145,7 @@ object MediaTracker {
                     appLabel = label,
                     lyrics = lyrics,
                     customActions = custom,
+                    trackId = id,
                 )
             )
         }
@@ -154,6 +173,15 @@ object MediaTracker {
         val c = active ?: return
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
     }
+
+    private var trackId = 0L
+    private var trackPkg: String? = null
+    private var trackTitle = ""
+    private var trackArtist = ""
+    private var trackAlbum = ""
+    private var trackDuration = -1L
+    private var trackPos = 0L
+    private val labelCache = HashMap<String, String>()
 
     private val iconCache = HashMap<String, Bitmap?>()
 

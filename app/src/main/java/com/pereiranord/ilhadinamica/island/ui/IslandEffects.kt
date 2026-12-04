@@ -29,8 +29,8 @@ import kotlin.math.sin
 @Composable
 fun IslandEffectLayer(effect: IslandEffect, color: Color, key: String) {
     if (effect == IslandEffect.NONE) return
-    val t = loopFloat(true, 0f, 1f, 3200)
-    val breathe = loopFloat(true, 0.35f, 1f, 1600, reverse = true, easing = FastOutSlowInEasing)
+    val t by loopFloat(true, 0f, 1f, 3200)
+    val breathe by loopFloat(true, 0.35f, 1f, 1600, reverse = true, easing = FastOutSlowInEasing)
     Canvas(Modifier.fillMaxSize()) {
         val r = CornerRadius(size.height.coerceAtMost(size.width) / 2f)
         when (effect) {
@@ -125,9 +125,9 @@ fun loopFloat(
     durationMs: Int,
     reverse: Boolean = false,
     easing: androidx.compose.animation.core.Easing = LinearEasing,
-): Float {
-    if (!active || LocalFreezeMotion.current) return if (reverse) to else from
+): androidx.compose.runtime.State<Float> {
+    // a State, read with `by` inside draw lambdas: the animation then only redraws, it never recomposes
+    if (!active || LocalFreezeMotion.current) return androidx.compose.runtime.rememberUpdatedState(if (reverse) to else from)
     val inf = rememberInfiniteTransition(label = "loop")
-    val v by inf.animateFloat(from, to, infiniteRepeatable(tween(durationMs, easing = easing), if (reverse) RepeatMode.Reverse else RepeatMode.Restart), label = "v")
-    return v
+    return inf.animateFloat(from, to, infiniteRepeatable(tween(durationMs, easing = easing), if (reverse) RepeatMode.Reverse else RepeatMode.Restart), label = "v")
 }

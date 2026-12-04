@@ -267,11 +267,13 @@ object IslandRuntime {
         }
 
         override fun mediaCustom(action: String) {
+            IslandController.touched()
             IslandFeedback.tick()
             MediaTracker.custom(action)
         }
 
         override fun media(cmd: MediaCmd) {
+            IslandController.touched()
             IslandFeedback.tick()
             when (cmd) {
                 MediaCmd.PLAY_PAUSE -> MediaTracker.playPause()
@@ -280,7 +282,7 @@ object IslandRuntime {
             }
         }
 
-        override fun seek(ms: Long) = MediaTracker.seekTo(ms)
+        override fun seek(ms: Long) { IslandController.touched(); MediaTracker.seekTo(ms) }
 
         override fun notifOpen(n: NotificationAlert) {
             val c = ctx ?: return
@@ -326,6 +328,7 @@ object IslandRuntime {
         }
 
         override fun ongoingAction(item: Ongoing, a: NotifAction) {
+            IslandController.touched()
             val c = ctx ?: return
             a.intent?.let { IslandActions.send(c, it) }
         }

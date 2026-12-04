@@ -15,6 +15,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import com.pereiranord.ilhadinamica.data.IslandStyle
 import androidx.compose.ui.platform.LocalResources
 import com.pereiranord.ilhadinamica.data.CollapsedMode
 import com.pereiranord.ilhadinamica.data.Settings
@@ -109,12 +111,22 @@ private fun MainIslandBody() {
     val c = remember { Animatable(target.corner) }
     val top = remember { Animatable(target.top) }
     val window = IslandRuntime.mainWindow
+    val view = LocalView.current
+    // Real glass needs what is behind the island, and Android shows other apps' pixels to nobody: only the
+    // system can blur them behind a window ("cross-window blur", Android 12+ where the maker enabled it).
+    // The blur covers the whole window, so it is used while the island is still and the window is exactly its
+    // size; while the island moves, the glass turns denser for a moment instead.
+    val canBlur = look.style == IslandStyle.GLASS && look.glassBlur > 0f && !economy &&
+        mode !is IslandMode.Idle && mode !is IslandMode.Hidden && window?.crossWindowBlur == true
+    /** 1 = dense glass (no blur behind), 0 = clear glass over the system blur. */
+    val density01 = remember { Animatable(1f) }
+    val blurred = remember { androidx.compose.runtime.mutableStateOf(false) }
 
     // The window is resized once when the target changes (to a frame that holds the whole movement, spring
     // overshoot included) and once when the animation settles (to the exact island, so touches around it reach
     // the apps below). In between, the island moves inside the window on Compose's own frame clock: smooth,
     // at the screen's full refresh rate, instead of asking the window manager for a new window every frame.
-    LaunchedEffect(target, look, landscape, window) {
+    LaunchedEffect(target, look, landscape, window, canBlur) {
         val spec = islandSpring<Float>(look)
         with(density) {
             val dx = if (landscape) 0 else look.offsetX.dp.roundToPx()
@@ -124,6 +136,11 @@ private fun MainIslandBody() {
             val moving = abs(w.value - target.w) > 0.5f || abs(h.value - target.h) > 0.5f ||
                 abs(top.value - target.top) > 0.5f || abs(c.value - target.corner) > 0.5f
             if (moving) {
+                if (blurred.value) {
+                    density01.animateTo(1f, tween(80))
+                    window?.setBackground(0, 0f, 0)
+                    blurred.value = false
+                }
                 val fw = maxOf(w.value, target.w) + abs(w.value - target.w) * 0.3f + 24f
                 val fb = maxOf(top.value + h.value, target.top + target.h) + abs(h.value - target.h) * 0.3f + 24f
                 window?.setVisible(true)
@@ -136,11 +153,22 @@ private fun MainIslandBody() {
                 }
             }
             val shown = target.w > 0.5f && target.h > 0.5f
-            window?.setFrame(dx, 0, target.w.dp.roundToPx(), (target.top + target.h).coerceAtLeast(1f).dp.roundToPx())
+            // settled: the window is exactly the island (no touch is taken around it, and the blur fits it)
+            window?.setFrame(dx, target.top.coerceAtLeast(0f).dp.roundToPx(), target.w.dp.roundToPx(), target.h.coerceAtLeast(1f).dp.roundToPx())
             window?.setVisible(shown)
+            if (canBlur && shown) {
+                window?.setBackground(0, target.corner.dp.toPx(), look.glassBlur.dp.roundToPx())
+                blurred.value = true
+                density01.animateTo(0f, tween(260))
+            } else {
+                if (blurred.value) window?.setBackground(0, 0f, 0)
+                blurred.value = false
+                density01.snapTo(1f)
+            }
         }
     }
 
+    val loc = remember { IntArray(2) }
     IslandView(
         mode = mode,
         look = look,
@@ -149,12 +177,15 @@ private fun MainIslandBody() {
         corner = { c.value },
         economy = economy,
         callbacks = IslandRuntime.callbacks,
+        glassDensity = { density01.value },
         modifier = Modifier.layout { measurable, constraints ->
             val wp = w.value.coerceAtLeast(0f).dp.roundToPx()
             val hp = h.value.coerceAtLeast(0f).dp.roundToPx()
             val p = measurable.measure(Constraints.fixed(wp, hp))
+            // placed against where the window really is on screen right now (it moves when it is resized)
+            view.getLocationOnScreen(loc)
             layout(constraints.maxWidth, constraints.maxHeight) {
-                p.place((constraints.maxWidth - wp) / 2, top.value.coerceAtLeast(0f).dp.roundToPx())
+                p.place((constraints.maxWidth - wp) / 2, top.value.coerceAtLeast(0f).dp.roundToPx() - loc[1])
             }
         },
     )

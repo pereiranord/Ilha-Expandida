@@ -76,14 +76,18 @@ object IslandController {
 
     /** Music that starts or changes track, a call, a timer, a route, a download or the charger: worth a look. */
     private fun peekWorthy(old: Ongoing?, new: Ongoing): Boolean = when (new) {
-        is MediaOngoing -> new.playing && (old !is MediaOngoing || old.title != new.title || (!old.playing && old.title.isBlank()))
+        is MediaOngoing -> new.playing && (old !is MediaOngoing || old.trackId != new.trackId) &&
+            android.os.SystemClock.elapsedRealtime() - lastMediaPeek > 8000
         is FlashlightOngoing -> false
         else -> old == null
     }
 
     /** Opens the island on [item] for a few seconds, then it shrinks back to the compact pill, like on iOS. */
+    private var lastMediaPeek = 0L
+
     private fun peek(item: Ongoing) {
         if (_alert.value != null || (_expanded.value && !peeking)) return
+        if (item is MediaOngoing) lastMediaPeek = android.os.SystemClock.elapsedRealtime()
         val list = visibleOngoing()
         val i = list.indexOfFirst { it.key == item.key }
         if (i < 0) return
@@ -132,9 +136,17 @@ object IslandController {
         peeking = false
         main.removeCallbacks(endPeek)
         val v = value && visibleOngoing().isNotEmpty()
+        main.removeCallbacks(autoCollapse)
+        if (v) main.postDelayed(autoCollapse, 12_000)
         if (_expanded.value != v) com.pereiranord.ilhadinamica.util.Diag.log("ilha ${if (v) "aberta" else "recolhida"}")
         _expanded.value = v
     }
+
+    /** An island the user opened closes by itself after 12 s without being touched, like on iOS. */
+    private val autoCollapse = Runnable { if (_expanded.value) { _expanded.value = false; com.pereiranord.ilhadinamica.util.Diag.log("ilha recolhida sozinha") } }
+
+    /** Any touch on the open island (buttons, seek bar...) restarts the auto-close countdown. */
+    fun touched() = main.post { if (_expanded.value && !peeking) { main.removeCallbacks(autoCollapse); main.postDelayed(autoCollapse, 12_000) } }
 
     /** Tap on the island: opens it; during the automatic peek, keeps it open; when open, closes it. */
     fun toggleExpanded() = main.post {
@@ -142,6 +154,8 @@ object IslandController {
         peeking = false
         main.removeCallbacks(endPeek)
         _expanded.value = open && visibleOngoing().isNotEmpty()
+        main.removeCallbacks(autoCollapse)
+        if (_expanded.value) main.postDelayed(autoCollapse, 12_000)
         com.pereiranord.ilhadinamica.util.Diag.log("toque: ilha ${if (_expanded.value) "aberta" else "recolhida"}")
     }
 

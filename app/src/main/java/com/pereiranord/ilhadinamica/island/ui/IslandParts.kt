@@ -1,5 +1,6 @@
 package com.pereiranord.ilhadinamica.island.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.runtime.mutableIntStateOf
@@ -127,7 +128,7 @@ import kotlin.math.sin
 fun IdleContent(look: IslandLook, env: Environment) {
     if (!look.batteryRing && !(look.privacyDot && (env.cameraInUse || env.micInUse))) return
     val level by animateFloatAsState(env.batteryLevel / 100f, tween(900), label = "ring")
-    val glow = loopFloat(
+    val glow by loopFloat(
         active = (look.privacyDot && (env.cameraInUse || env.micInUse)) || (look.batteryRing && env.charging),
         from = 0.55f, to = 1f, durationMs = 1100, reverse = true, easing = androidx.compose.animation.core.FastOutSlowInEasing,
     )
@@ -381,7 +382,7 @@ private fun fmt(ms: Long): String = DateUtils.formatElapsedTime(ms / 1000)
 @Composable
 private fun PlayerBackdrop(kind: PlayerBackground, m: MediaOngoing, a: Color, b: Color, playing: Boolean) {
     if (kind == PlayerBackground.NONE) return
-    val t = loopFloat(playing && kind != PlayerBackground.COVER, 0f, 1f, 6000)
+    val t by loopFloat(playing && kind != PlayerBackground.COVER, 0f, 1f, 6000)
     when (kind) {
         PlayerBackground.COVER -> m.art?.let {
             Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.32f)
@@ -510,7 +511,7 @@ private fun NavigationCard(n: NavigationOngoing, look: IslandLook) {
 private fun ChargingCard(c: ChargingOngoing, look: IslandLook) {
     val green = Color(0xFF5EE6A8)
     val level by animateFloatAsState(c.level / 100f, tween(1200), label = "lvl")
-    val phase = loopFloat(!c.full, 0f, 1f, 2400)
+    val phase by loopFloat(!c.full, 0f, 1f, 2400)
     val ctx = LocalContext.current
     val remaining = remember(c.level) {
         if (android.os.Build.VERSION.SDK_INT >= 28) ctx.getSystemService(android.os.BatteryManager::class.java).computeChargeTimeRemaining() else -1L
@@ -769,8 +770,8 @@ fun BitmapImage(b: Bitmap, size: Dp, shape: Shape) {
 
 @Composable
 fun Cover(art: Bitmap?, size: Dp, shape: Shape, rotating: Boolean, accent: Color) {
-    val angle = loopFloat(rotating, 0f, 360f, 9000)
-    val mod = Modifier.size(size).then(if (rotating) Modifier.rotate(angle) else Modifier)
+    val angle by loopFloat(rotating, 0f, 360f, 9000)
+    val mod = Modifier.size(size).then(if (rotating) Modifier.graphicsLayer { rotationZ = angle } else Modifier)
     val sh = if (rotating) CircleShape else shape
     if (art != null) {
         val img = remember(art) { art.asImageBitmap() }
@@ -784,7 +785,7 @@ fun Cover(art: Bitmap?, size: Dp, shape: Shape, rotating: Boolean, accent: Color
 
 @Composable
 fun Equalizer(playing: Boolean, color: Color, modifier: Modifier) {
-    val t = loopFloat(playing, 0f, 1f, 900)
+    val t by loopFloat(playing, 0f, 1f, 900)
     Canvas(modifier) {
         val bars = 4
         val gap = size.width / (bars * 2f)
@@ -799,7 +800,7 @@ fun Equalizer(playing: Boolean, color: Color, modifier: Modifier) {
 
 @Composable
 fun ProgressRing(p: Float?, color: Color, modifier: Modifier, icon: ImageVector? = null) {
-    val spin = loopFloat(p == null, 0f, 360f, 1100)
+    val spin by loopFloat(p == null, 0f, 360f, 1100)
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val s = size.minDimension * 0.14f
@@ -815,7 +816,7 @@ fun ProgressRing(p: Float?, color: Color, modifier: Modifier, icon: ImageVector?
 
 @Composable
 private fun IndeterminateBar(color: Color) {
-    val x = loopFloat(true, -0.4f, 1.1f, 1300)
+    val x by loopFloat(true, -0.4f, 1.1f, 1300)
     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(color.copy(alpha = 0.18f), cornerRadius = r)

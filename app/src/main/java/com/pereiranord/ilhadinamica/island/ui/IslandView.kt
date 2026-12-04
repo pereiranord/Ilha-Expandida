@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -87,6 +88,8 @@ fun IslandView(
     callbacks: IslandCallbacks,
     modifier: Modifier = Modifier,
     bubble: Boolean = false,
+    /** Glass only: 1 = dense smoked glass, 0 = clear glass over the system's blur of what is behind. */
+    glassDensity: () -> Float = { 1f },
 ) {
     val idle = mode is IslandMode.Idle
     val accent = accentFor(mode, look)
@@ -100,14 +103,31 @@ fun IslandView(
                 shape = RoundedCornerShape(corner().coerceAtLeast(0f).dp)
                 clip = true
             }
-            .then(backgroundFor(look, idle))
+            .then(backgroundFor(look, idle, glassDensity))
             .drawWithContent {
                 drawContent()
                 val r = corner().coerceAtLeast(0f).dp.toPx()
                 val glassEdge = !idle && look.style == IslandStyle.GLASS
-                val bw = if (glassEdge) 1.dp.toPx() else look.border.dp.toPx()
+                val bw = if (glassEdge) 1.2.dp.toPx() else look.border.dp.toPx()
+                if (glassEdge) {
+                    // liquid-glass rim: light caught on the top-left edge and, weaker, on the bottom-right one
+                    val inner = 3.dp.toPx()
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            0f to Color.White.copy(alpha = 0.10f), 0.35f to Color.Transparent, 0.75f to Color.Transparent, 1f to Color.White.copy(alpha = 0.06f),
+                            start = Offset.Zero, end = Offset(size.width, size.height),
+                        ),
+                        topLeft = Offset(inner, inner),
+                        size = androidx.compose.ui.geometry.Size(size.width - inner * 2, size.height - inner * 2),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius((r - inner).coerceAtLeast(0f)),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(inner * 1.6f),
+                    )
+                }
                 if (bw > 0f) drawRoundRect(
-                    brush = if (glassEdge) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.10f)))
+                    brush = if (glassEdge) Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0.55f), 0.3f to Color.White.copy(alpha = 0.10f), 0.65f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.28f),
+                        start = Offset.Zero, end = Offset(size.width, size.height),
+                    )
                     else androidx.compose.ui.graphics.SolidColor(accent.copy(alpha = 0.8f)),
                     topLeft = Offset(bw / 2, bw / 2),
                     size = androidx.compose.ui.geometry.Size(size.width - bw, size.height - bw),
@@ -176,14 +196,14 @@ fun IslandView(
     }
 }
 
-private fun backgroundFor(look: IslandLook, idle: Boolean): Modifier = when {
+private fun backgroundFor(look: IslandLook, idle: Boolean, glassDensity: () -> Float): Modifier = when {
     idle -> Modifier.background(Color.Black.copy(alpha = look.collapsedAlpha))
-    look.style == IslandStyle.GLASS -> {
-        // "glass" that hides what is behind it: dark smoked glass, at least 86% opaque
-        val a = (0.86f + 0.14f * look.glassTint).coerceIn(0.86f, 1f)
-        Modifier.background(
-            Brush.verticalGradient(listOf(Color(0xFF2C3038).copy(alpha = a), Color(0xFF1C1F25).copy(alpha = a), Color(0xFF16181D).copy(alpha = (a + 0.03f).coerceAtMost(1f))))
-        )
+    look.style == IslandStyle.GLASS -> Modifier.drawBehind {
+        // dense: hides what is behind on its own. clear: a light smoke over the system blur, like Apple's glass
+        val dense = (0.86f + 0.14f * look.glassTint).coerceIn(0.86f, 1f)
+        val clear = (0.12f + 0.5f * look.glassTint).coerceIn(0.12f, 0.75f)
+        val a = clear + (dense - clear) * glassDensity().coerceIn(0f, 1f)
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF262A31).copy(alpha = a), Color(0xFF15171B).copy(alpha = (a + 0.04f).coerceAtMost(1f)))))
     }
     else -> Modifier.background(look.surface)
 }
@@ -197,8 +217,8 @@ private fun GlassSheen() {
             .drawWithContent {
                 drawRect(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.13f),
-                        0.38f to Color.White.copy(alpha = 0.02f),
+                        0f to Color.White.copy(alpha = 0.09f),
+                        0.3f to Color.White.copy(alpha = 0.015f),
                         1f to Color.Transparent,
                     )
                 )

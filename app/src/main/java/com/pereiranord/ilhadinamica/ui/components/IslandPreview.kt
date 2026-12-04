@@ -75,6 +75,7 @@ object Demo {
         "Noites de Neon", "Aurora Lab", art, playing, 214_000, 82_000, android.os.SystemClock.elapsedRealtime(), 1f,
         Color(0xFFFF7AA8), Color(0xFF6A5CFF), "demo", "Música",
         lyrics = if (lyrics) demoLyrics else null,
+        customActions = listOf(com.pereiranord.ilhadinamica.island.MediaCustomAction("demo.like", "Curtir", null)),
     )
 
     /** Made-up lines for the preview of synced lyrics. */
